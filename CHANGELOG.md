@@ -6,6 +6,14 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Use `ExcerptConfig.search` when `strategy="random"` in `create_audio_dataset`
+  and `create_balanced_audio_dataset`. The loaders ignored it and always drew
+  uniform offsets.
+- Reject negative offsets in `AudioTree.from_file()` instead of reading audio
+  from the end of the file.
+
 ## [1.1.0] - 2026-11-16
 
 ### Added

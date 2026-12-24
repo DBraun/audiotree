@@ -206,7 +206,7 @@ def _load_excerpt(
         if excerpt.strategy == "start":
             tree = AudioTree.from_file(file_path, offset=0, **common)
         elif excerpt.strategy == "random":
-            tree = AudioTree.excerpt(file_path, rng=rng, **common)
+            tree = AudioTree.excerpt(file_path, rng=rng, excerpt=excerpt, **common)
         else:
             tree = AudioTree.loudest_excerpt(file_path, rng, excerpt=excerpt, **common)
     except _READ_ERRORS as exc:

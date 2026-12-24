@@ -1519,6 +1519,14 @@ class AudioTree:
         """
         audio_path = Path(audio_path)
 
+        if offset < 0:
+            # soundfile seeks relative to the end for a negative frame, so this
+            # would return the file's tail stamped with a negative offset.
+            raise ValueError(
+                f"offset must be non-negative, got {offset!r}. Offsets are in "
+                f"seconds from the start of the file."
+            )
+
         read_duration = duration
         if duration is not None and duration > 0:
             # librosa truncates duration * native_rate before decoding. Read

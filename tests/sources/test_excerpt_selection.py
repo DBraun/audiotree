@@ -9,7 +9,7 @@ import grain
 
 from audiotree import AudioTree
 from audiotree import ExcerptConfig
-from audiotree.sources import create_balanced_audio_dataset
+from audiotree.sources import create_audio_dataset, create_balanced_audio_dataset
 from audiotree.sources.core import _load_excerpt
 
 # Paths to test audio files
@@ -339,6 +339,39 @@ def test_excerpt_config_search_applies_to_random():
     config = ExcerptConfig(search="bias_early")
     assert config.strategy == "random"
     assert callable(config.resolved_search)
+
+
+def _search_at_two_seconds(
+    rng, offset, duration, total_duration, attempt, max_attempts
+):
+    return 2.0
+
+
+@pytest.mark.parametrize("balanced", [False, True])
+def test_loaders_use_search_for_random(tmp_path, balanced):
+    """The dataset loaders honor a custom ``search`` under strategy='random'."""
+    import soundfile
+
+    soundfile.write(tmp_path / "a.wav", np.zeros(16000 * 4, np.float32), 16000)
+    options = dict(
+        sample_rate=16000,
+        duration=1.0,
+        excerpt=ExcerptConfig(search=_search_at_two_seconds),
+    )
+    if balanced:
+        ds = create_balanced_audio_dataset(sources={"a": tmp_path}, **options)
+    else:
+        ds = create_audio_dataset(sources=tmp_path, **options)
+    assert ds[0].offset.tolist() == [2.0]
+
+
+def test_from_file_rejects_negative_offset(tmp_path):
+    import soundfile
+
+    path = tmp_path / "a.wav"
+    soundfile.write(path, np.zeros(16000, np.float32), 16000)
+    with pytest.raises(ValueError, match="non-negative"):
+        AudioTree.from_file(path, offset=-0.5, duration=0.1)
 
 
 def _half_silent(path, sr=16000, seconds=4.0):
