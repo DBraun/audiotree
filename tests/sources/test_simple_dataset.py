@@ -1,5 +1,6 @@
 """Tests for create_audio_dataset function."""
 
+import glob
 import os
 import stat
 import sys
@@ -746,3 +747,20 @@ if __name__ == "__main__":
     import pytest
 
     pytest.main([__file__, "-v"])
+
+
+def test_find_audio_files_accepts_glob_characters_in_existing_paths(tmp_path):
+    """An existing `Album [2020]` folder was treated as a pattern."""
+    album = tmp_path / "Album [2020]"
+    other = tmp_path / "Album 2"
+    for folder in (album, other):
+        folder.mkdir()
+        sf.write(folder / "take [1].wav", np.zeros(800), 16000)
+    track = str(album / "take [1].wav")
+
+    assert find_audio_files(album) == [track]
+    assert find_audio_files(track) == [track]
+    assert len(find_audio_files(tmp_path / "Album*")) == 2
+    # A name that does not exist is still a pattern.
+    assert find_audio_files(tmp_path / "Album [0-9]") == [str(other / "take [1].wav")]
+    assert find_audio_files(f"{glob.escape(str(album))}/*.wav") == [track]

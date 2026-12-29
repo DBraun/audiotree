@@ -70,7 +70,8 @@ balanced multi-group sampling.
     (1, 1, 132300)
 
 A group's list can mix several directories, individual files, and glob
-patterns (recursive ``**`` included). Every entry is expanded by
+patterns (recursive ``**`` included). A path that exists is never treated as a
+pattern, so a folder named ``Album [2020]`` works as is. Every entry is expanded by
 :func:`~audiotree.sources.find_audio_files`, which searches directories
 recursively and returns a **sorted, de-duplicated** list, so the corpus (and
 therefore seeded shuffling) is deterministic across machines:

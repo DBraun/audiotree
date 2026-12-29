@@ -29,6 +29,9 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 
 ### Fixed
 
+- Find audio in folders and files whose names contain glob characters, such as
+  `Album [2020]`. `find_audio_files()` and the dataset builders treated these
+  existing paths as patterns that matched nothing.
 - Warn when `AudioTree.write()` clips samples outside `[-1, 1]`, as
   `AudioWriter` does. Both now stay quiet for integer waveforms and for Vorbis,
   Opus, and MP3 output, which do not clip.

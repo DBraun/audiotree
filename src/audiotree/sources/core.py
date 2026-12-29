@@ -73,8 +73,10 @@ def find_audio_files(
     """Find audio files under one or more directories or glob patterns.
 
     Each entry in ``sources`` may be a directory, an individual file, or a glob
-    pattern (any entry containing ``*``, ``?``, or ``[...]``). A directory is
-    searched recursively; a glob is expanded, with each match then treated as a
+    pattern (any entry containing ``*``, ``?``, or ``[...]``). An entry that names
+    an existing path is used as is, so a folder called ``Album [2020]`` works. To
+    use a pattern inside such a folder, escape the folder with
+    :func:`glob.escape`. A directory is searched recursively; a glob is expanded, with each match then treated as a
     directory (searched recursively) or a file. ``**`` is supported for
     recursive glob matching, e.g. ``"/data/**/mixture.wav"``.
 
@@ -114,9 +116,10 @@ def find_audio_files(
     for source in sources:
         expanded = os.path.expandvars(str(Path(source).expanduser()))
         # A glob pattern is expanded to its matches; a plain path matches itself.
+        # Existing paths come first, since names may contain glob characters.
         matches = (
             glob.glob(expanded, recursive=True)
-            if glob.has_magic(expanded)
+            if glob.has_magic(expanded) and not os.path.exists(expanded)
             else [expanded]
         )
         found = 0
