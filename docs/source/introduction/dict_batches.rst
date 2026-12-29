@@ -606,6 +606,8 @@ Configure different pipelines for train vs validation:
 
 **Python:**
 
+.. skip-snippet-exec: needs a parsed argbind config on the command line.
+
 .. code-block:: python
 
     import argbind

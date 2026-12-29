@@ -350,23 +350,28 @@ class TestArgBindIntegration:
 class TestDefaultParameters:
     """Test that default parameters work correctly."""
 
-    def test_volume_norm_defaults(self):
-        """Test volume_norm with default parameters."""
-        audio_tree = AudioTree(
-            np.random.randn(4, 1, 44100).astype(np.float32) * 0.1,
-            sample_rate=44100,
-        )
-        audio_tree = audio_tree.replace_lufs()
+    @pytest.mark.parametrize(
+        "transform", [volume_norm, jax_transforms.volume_norm], ids=["numpy", "jax"]
+    )
+    @pytest.mark.parametrize(
+        "kwargs, missing",
+        [
+            ({}, "'min_db', 'max_db'"),
+            ({"min_db": -20}, "'max_db'"),
+            ({"max_db": -20}, "'min_db'"),
+        ],
+    )
+    def test_volume_norm_requires_a_target(self, transform, kwargs, missing):
+        """The default target was 0 LUFS, far above full scale for most audio."""
+        with pytest.raises(TypeError, match=f"required parameter.*: {missing}"):
+            transform(**kwargs)
+        transform(min_db=0.0, max_db=0.0)  # An explicit 0 is still accepted.
 
-        # Create transform with defaults
-        transform = volume_norm()
-
-        # Apply transform
-        rng = np.random.default_rng(42)
-        result = transform.random_map(audio_tree, rng)
-
-        # Should work but not change much (min=max=0)
-        assert result.lufs is not None
+    def test_unconfigured_volume_norm_raises_under_argbind(self):
+        bound = argbind.bind(volume_norm)
+        with argbind.scope({"volume_norm.min_db": -20}):
+            with pytest.raises(TypeError, match="required parameter.*'max_db'"):
+                bound()
 
     def test_trim_default(self):
         """Test trim with default parameters."""

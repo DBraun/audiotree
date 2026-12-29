@@ -1,6 +1,7 @@
 """Decorators for creating transforms from functions."""
 
 import difflib
+import functools
 import inspect
 import textwrap
 from typing import Any, Callable, Dict, Optional, Sequence
@@ -227,9 +228,14 @@ def _synthesize_doc(
     return "\n".join(kept[:end] + entries + separator + tail).rstrip() + "\n"
 
 
-def _build_wrapper(fn, base_class, drop, make_transform):
+def _build_wrapper(fn, base_class, drop, make_transform, required=()):
     """Shared machinery for both decorators."""
     param_defaults = _transform_parameters(fn, drop)
+    unknown = set(required) - set(param_defaults)
+    if unknown:
+        raise TypeError(
+            f"{fn.__name__} has no parameter(s) {sorted(unknown)} to require."
+        )
     own_parameters = [
         param
         for param in inspect.signature(fn).parameters.values()
@@ -305,7 +311,11 @@ def _build_wrapper(fn, base_class, drop, make_transform):
         # A parameter with no default has to be supplied here; leaving the
         # sentinel in the config would defer the failure to the first batch,
         # inside a grain worker.
-        missing = [name for name, value in config.items() if value is _REQUIRED]
+        missing = [
+            name
+            for name, value in config.items()
+            if value is _REQUIRED or (value is None and name in required)
+        ]
         if missing:
             raise TypeError(
                 f"{fn.__name__}() missing required parameter(s): "
@@ -372,7 +382,9 @@ def _init_transform(instance, base_class, config, prob, split_seed, scope, outpu
         base_class.__init__(instance, config=config, scope=scope, output_key=output_key)
 
 
-def random_transform(fn: Callable) -> Callable:
+def random_transform(
+    fn: Optional[Callable] = None, *, required: Sequence[str] = ()
+) -> Callable:
     """Decorator to create a RandomMapTransform from a function.
 
     The decorated function should have signature::
@@ -386,16 +398,27 @@ def random_transform(fn: Callable) -> Callable:
     has no default. Parameter values are opaque, so a dict, a list or ``None``
     is passed through to the function unchanged.
 
+    argbind configures only parameters that have a default. To make one
+    mandatory and still configurable, give it the default ``None`` and name it
+    in ``required``. Leaving it ``None`` then raises ``TypeError``.
+
     Usage::
 
         @random_transform
-        def volume_norm(audio_tree, rng, min_db=-20.0, max_db=-15.0):
+        def add_noise(audio_tree, rng, min_db=-60.0, max_db=-40.0):
             ...
             return audio_tree
 
-        transform = volume_norm(min_db=-30, max_db=-10, prob=0.9)
+        transform = add_noise(min_db=-50, prob=0.9)
         ds = ds.random_map(transform, seed=42)
+
+        @random_transform(required=("min_db", "max_db"))
+        def volume_norm(audio_tree, rng, min_db=None, max_db=None):
+            ...
+            return audio_tree
     """
+    if fn is None:
+        return functools.partial(random_transform, required=required)
     return _build_wrapper(
         fn,
         BaseRandomTransform,
@@ -407,6 +430,7 @@ def random_transform(fn: Callable) -> Callable:
                 lambda audio_tree, rng, **params: f(audio_tree, rng, **params)
             ),
         ),
+        required=required,
     )
 
 

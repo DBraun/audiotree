@@ -8,6 +8,10 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 
 ### Changed
 
+- `volume_norm()` requires `min_db` and `max_db` in both backends, and raises
+  `TypeError` when either is missing. Both defaulted to 0 LUFS, which amplified
+  typical audio far beyond full scale. Configuring them through argbind still
+  works. `@random_transform(required=...)` offers the same for custom transforms.
 - `AudioTree.create()` raises `ValueError` when a label, feature, or `extras`
   entry does not have one row per batch item. The mismatch previously surfaced
   later, or assigned values to the wrong items.

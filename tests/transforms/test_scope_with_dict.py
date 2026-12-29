@@ -452,10 +452,10 @@ def test_scope_dict_with_parameter_override_raises():
     construction; per-key parameters mean one transform instance per key.
     """
     with pytest.raises(ValueError, match="overrides.*not supported"):
-        volume_norm(scope={"dry": {"scope": True, "min_db": -30}})
+        volume_change(scope={"dry": {"scope": True, "min_db": -30}})
     # Even without a 'scope' marker alongside it.
     with pytest.raises(ValueError, match="overrides.*not supported"):
-        volume_norm(scope={"dry": {"min_db": -30}})
+        volume_change(scope={"dry": {"min_db": -30}})
 
 
 def test_scope_dict_nested_exclusion_still_works():

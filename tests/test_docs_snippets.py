@@ -486,6 +486,13 @@ def test_rst_python_blocks_execute(page: pathlib.Path, corpus):
     assert result.returncode == 0, result.stderr or result.stdout
 
 
+#: Command-line arguments a script's own usage notes tell the reader to pass.
+_EXAMPLE_ARGS = {
+    "main.py": ["--args.load=config.yml"],
+    "main2.py": ["--args.load=config2.yml"],
+}
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("script", sorted(EXAMPLES.rglob("*.py")), ids=lambda p: p.name)
 def test_example_scripts_run(script: pathlib.Path):
@@ -498,7 +505,7 @@ def test_example_scripts_run(script: pathlib.Path):
     if script.name.startswith("test_"):
         pytest.skip("pytest collects this one itself")
     result = subprocess.run(
-        [sys.executable, str(script)],
+        [sys.executable, str(script), *_EXAMPLE_ARGS.get(script.name, [])],
         capture_output=True,
         text=True,
         encoding="utf-8",

@@ -316,6 +316,8 @@ YAML. A quick reference of the most common transforms and their knobs:
     volume_norm.min_db: -20  # Minimum LUFS
     volume_norm.max_db: -15  # Maximum LUFS
 
+Both are required. Set them to the same value for a fixed target.
+
 **volume_change** - Random gain adjustment:
 
 .. code-block:: yaml

@@ -389,7 +389,7 @@ def test_transforms():
 
     # Test all transforms (with prob=1.0 to avoid edge cases)
     volume_change().random_map(audio_tree, rng=rng)
-    volume_norm().random_map(audio_tree, rng=rng)
+    volume_norm(min_db=-20, max_db=-15).random_map(audio_tree, rng=rng)
     shift_phase().random_map(audio_tree, rng=rng)
     corrupt_phase().random_map(audio_tree, rng=rng)
     swap_stereo().random_map(audio_tree, rng=rng)
@@ -755,7 +755,8 @@ def test_prob_lt_one_runs(name, backend, batch_size):
     tree = _prob_test_tree(backend, batch_size)
     seed = jax.random.key(0) if backend == "jax" else np.random.default_rng(0)
 
-    result = getattr(lib, name)(prob=0.5).random_map(tree, seed)
+    kwargs = {"min_db": -20, "max_db": -15} if name == "volume_norm" else {}
+    result = getattr(lib, name)(**kwargs, prob=0.5).random_map(tree, seed)
 
     assert result.waveform.shape == tree.waveform.shape
     assert not np.isnan(np.asarray(result.waveform)).any()
@@ -1084,7 +1085,7 @@ def test_jax_transforms():
     jax_transforms.volume_change().random_map(audio_tree, subkey)
 
     rng, subkey = jax.random.split(rng)
-    jax_transforms.volume_norm().random_map(audio_tree, subkey)
+    jax_transforms.volume_norm(min_db=-20, max_db=-15).random_map(audio_tree, subkey)
 
     rng, subkey = jax.random.split(rng)
     jax_transforms.shift_phase().random_map(audio_tree, subkey)
@@ -1216,13 +1217,21 @@ def test_repr_includes_non_default_reserved_settings():
     repr of a transform with non-default reserved settings reconstructed a
     different transform.
     """
-    transform = volume_norm(min_db=-20.0, prob=0.5, scope=["dry"])
-    assert repr(transform) == "volume_norm(min_db=-20.0, prob=0.5, scope=['dry'])"
+    transform = volume_change(min_db=-20.0, prob=0.5, scope=["dry"])
+    assert repr(transform) == "volume_change(min_db=-20.0, prob=0.5, scope=['dry'])"
 
     # Settings left at their defaults stay out of the repr.
-    assert repr(volume_norm(min_db=-20.0)) == "volume_norm(min_db=-20.0)"
+    assert repr(volume_change(min_db=-20.0)) == "volume_change(min_db=-20.0)"
 
     # A map transform renders its own reserved settings (there is no prob).
     assert repr(trim(length=2.0, output_key="out")) == (
         "trim(length=2.0, output_key='out')"
     )
+
+
+def test_required_names_an_unknown_parameter():
+    with pytest.raises(TypeError, match="no parameter.*'typo'"):
+
+        @random_transform(required=("typo",))
+        def broken(audio_tree, rng, amount=None):
+            return audio_tree

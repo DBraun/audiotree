@@ -40,12 +40,12 @@ from audiotree.transforms.helpers import (
 )
 
 
-@random_transform
+@random_transform(required=("min_db", "max_db"))
 def volume_norm(
     audio_tree: AudioTree,
     rng: jax.Array,
-    min_db: float = 0.0,
-    max_db: float = 0.0,
+    min_db: float | None = None,
+    max_db: float | None = None,
 ) -> AudioTree:
     """Normalize volume to a randomly selected loudness value specified in LUFS.
 
@@ -57,13 +57,15 @@ def volume_norm(
     Args:
         audio_tree: Input audio to normalize
         rng: JAX random key
-        min_db: Minimum target loudness in LUFS
-        max_db: Maximum target loudness in LUFS
+        min_db: Minimum target loudness in LUFS. Required.
+        max_db: Maximum target loudness in LUFS. Required. Pass the same value
+            as ``min_db`` for a fixed target.
 
     Returns:
         AudioTree with normalized loudness
 
     Raises:
+        TypeError: If ``min_db`` or ``max_db`` is omitted.
         ValueError: If ``min_db > max_db``.
     """
     # A cached ``lufs`` is trusted, the same way ``normalize_lufs`` trusts it:
