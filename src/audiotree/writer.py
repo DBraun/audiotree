@@ -11,15 +11,11 @@ import soundfile
 
 from . import _manifest
 from ._fs import refuse_to_clobber
-from .core import LABEL_FIELDS, AudioTree, _require_single_batch
+from .core import LABEL_FIELDS, AudioTree, _clipped_peak, _require_single_batch
 
 # The provenance strings ``AudioTree.metadata`` carries, each written to a
 # dedicated top-level manifest column of the same name.
 _PROVENANCE_COLUMNS = ("filepath", "source")
-
-# Subtypes that store a sample as written. Every other subtype quantizes onto a
-# fixed-point grid and hard-clips anything outside [-1, 1].
-_FLOATING_SUBTYPES = frozenset({"FLOAT", "DOUBLE"})
 
 
 def _widest_subtype(suffix: str) -> Optional[str]:
@@ -517,10 +513,9 @@ class AudioWriter:
                     # samples, so measure the peak before handing the audio to
                     # libsndfile and report it rather than let the data
                     # disappear.
-                    if subtypes[i] not in _FLOATING_SUBTYPES and audio.size:
-                        peak = float(np.abs(audio).max())
-                        if peak > 1.0:
-                            clipped.append((paths[i].name, peak, subtypes[i]))
+                    peak = _clipped_peak(audio, subtypes[i])
+                    if peak is not None:
+                        clipped.append((paths[i].name, peak, subtypes[i]))
                     soundfile.write(
                         str(filepath), audio, tree.sample_rate, subtype=subtypes[i]
                     )

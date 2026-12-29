@@ -1022,12 +1022,16 @@ argument: it uses ``self.sample_rate``, so call
 
     output.wav
 
+WAV and FLAC files default to 16-bit PCM, which clips samples outside ``[-1, 1]``.
+``write`` issues a ``RuntimeWarning`` when that happens. Pass ``subtype="FLOAT"``
+to keep those samples in a WAV file.
+
 Indexing or iterating makes it easy to write every item of a batch (each item is a
 batch of 1, exactly what ``write`` requires):
 
 .. testcode::
 
-    batch = AudioTree(np.random.randn(8, 2, 44_100), 44_100)
+    batch = AudioTree(np.random.uniform(-0.5, 0.5, (8, 2, 44_100)), 44_100)
     for i, item in enumerate(batch):
         item.write(f"item_{i}.wav")
 

@@ -20,6 +20,9 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 
 ### Fixed
 
+- Warn when `AudioTree.write()` clips samples outside `[-1, 1]`, as
+  `AudioWriter` does. Both now stay quiet for integer waveforms and for Vorbis,
+  Opus, and MP3 output, which do not clip.
 - Read `AudioTree.filepath` and `AudioTree.source` on JAX trees with one device
   transfer instead of one per character.
 - Stop `AudioDataSource` from restoring `lufs`, `lufs_windows`, `codes`, and

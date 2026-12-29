@@ -4,6 +4,7 @@ import dataclasses
 import importlib
 import math
 import operator
+import warnings
 from pathlib import Path
 from typing import (
     Any,
@@ -2089,7 +2090,9 @@ class AudioTree:
                 by ``format``.
             subtype: soundfile subtype, e.g., ``"PCM_16"``, ``"PCM_24"``,
                 ``"FLOAT"``. When ``None`` (default) soundfile picks the format
-                default (``PCM_16`` for WAV).
+                default (``PCM_16`` for WAV), which clips samples outside
+                ``[-1, 1]``. Pass ``"FLOAT"`` to keep them. A
+                ``RuntimeWarning`` is issued when samples were clipped.
             format: Major format override (e.g. ``"WAV"``, ``"FLAC"``). When
                 ``None`` it is inferred from the filepath extension.
             endian: Endianness override (e.g. ``"FILE"``, ``"LITTLE"``,
@@ -2130,6 +2133,18 @@ class AudioTree:
             format=format,
             endian=endian,
         )
+        if subtype is None:
+            subtype = soundfile.default_subtype(format or filepath.suffix.lstrip("."))
+        peak = _clipped_peak(audio, subtype)
+        if peak is not None:
+            warnings.warn(
+                f"AudioTree.write clipped {filepath.name}: subtype {subtype!r} "
+                f"represents only [-1, 1], and the waveform peaks at {peak:.4g}. "
+                f"Pass subtype='FLOAT' if the format supports it, or scale the "
+                f"audio down before writing.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         return filepath
 
     def resample(
@@ -2644,6 +2659,34 @@ def _batch_audiotrees(audio_trees: Sequence[AudioTree]) -> AudioTree:
     return tree_util.tree_map(
         lambda *xs: _concatenate(xs), *audio_trees, is_leaf=_is_string_leaf
     )
+
+
+# Subtypes whose samples can leave [-1, 1]: plain floats, and the lossy codecs
+# that decode to float. Every other subtype hard-clips to that range.
+_NON_CLIPPING_SUBTYPES = frozenset(
+    {
+        "FLOAT",
+        "DOUBLE",
+        "VORBIS",
+        "OPUS",
+        "MPEG_LAYER_I",
+        "MPEG_LAYER_II",
+        "MPEG_LAYER_III",
+    }
+)
+
+
+def _clipped_peak(audio: np.ndarray, subtype: Optional[str]) -> Optional[float]:
+    """The peak of *audio* if writing it as *subtype* clips it, else ``None``.
+
+    Integer samples are stored relative to their own full scale and never clip.
+    """
+    if subtype is None or subtype.upper() in _NON_CLIPPING_SUBTYPES:
+        return None
+    if not audio.size or not np.issubdtype(audio.dtype, np.floating):
+        return None
+    peak = float(np.abs(audio).max())
+    return peak if peak > 1.0 else None
 
 
 def _require_lufs_dtype(waveform) -> None:

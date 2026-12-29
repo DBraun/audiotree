@@ -1,5 +1,6 @@
 """Tests for AudioTree core functionality."""
 
+import warnings
 from pathlib import Path
 
 import grain
@@ -8,7 +9,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from audiotree import transforms
+from audiotree import AudioWriter, transforms
 from audiotree.core import AudioTree
 
 
@@ -1824,3 +1825,36 @@ def test_provenance_decoding_does_not_iterate_jax_arrays(monkeypatch, mini_batch
     expected = [paths[:2], paths[2:]] if mini_batched else paths
     assert audio.filepath == expected
     assert audio.source == ([["music"] * 2] * 2 if mini_batched else ["music"] * 4)
+
+
+@pytest.mark.parametrize(
+    "name, options",
+    [("a.wav", {}), ("a.flac", {}), ("a.bin", {"format": "WAV"})],
+)
+def test_write_warns_when_it_clips(tmp_path, name, options):
+    loud = AudioTree.create(np.full((1, 1, 800), 1.7, dtype=np.float32), 8000)
+    with pytest.warns(RuntimeWarning, match="'PCM_16'.*peaks at 1.7"):
+        loud.write(tmp_path / name, **options)
+
+
+@pytest.mark.parametrize(
+    "value, dtype, name, subtype",
+    [
+        (1.0, np.float32, "a.wav", None),
+        (1.7, np.float32, "a.wav", "FLOAT"),
+        (1.7, np.float32, "a.ogg", None),
+        (1024, np.int16, "a.wav", None),
+    ],
+)
+def test_unclipped_writes_do_not_warn(tmp_path, value, dtype, name, subtype):
+    """Only real clipping warns, from either writer."""
+    audio = AudioTree.create(np.full((1, 1, 800), value, dtype=dtype), 8000)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        audio.write(tmp_path / name, subtype=subtype)
+        with AudioWriter(
+            tmp_path / "set",
+            pattern="{index}" + Path(name).suffix,
+            subtype=subtype or ("PCM_16" if name.endswith("wav") else None),
+        ) as writer:
+            writer.write(audio)
