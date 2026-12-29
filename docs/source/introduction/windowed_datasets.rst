@@ -169,7 +169,7 @@ match what it loads, since the cutoff would otherwise apply to a different signa
 It also raises if you pass a ``lufs_window_sec`` that differs from the cache's; omit
 it to use the stored window.
 Well-curated data needs none of this -- omit ``lufs_cache`` and no filtering
-is done.
+is done. Setting ``lufs_cutoff`` without loudness data raises.
 
 Composing with Balanced Datasets
 --------------------------------

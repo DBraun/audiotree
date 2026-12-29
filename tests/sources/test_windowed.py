@@ -695,3 +695,29 @@ def test_lufs_cache_window_mismatch_raises(tmp_path):
     # Explicit arrays replace the cached ones, along with their window.
     arrays = precompute_window_lufs([str(path)], 2.0, sample_rate=8000)
     assert len(build(lufs_per_file=arrays, lufs_window_sec=2.0)) == 10
+
+
+@pytest.mark.parametrize("cutoff", [-40.0, 0.0])
+def test_lufs_cutoff_without_loudness_data_raises(tmp_path, cutoff):
+    """The cutoff was ignored, so nothing was filtered."""
+    paths = _mixed_corpus(str(tmp_path), {"a": 3.0})
+    with pytest.raises(ValueError, match="no loudness data"):
+        create_windowed_audio_dataset(filepaths=paths, lufs_cutoff=cutoff)
+    with pytest.raises(ValueError, match="no loudness data"):
+        create_balanced_audio_dataset(
+            sources={"group": [str(tmp_path)]},
+            window=WindowConfig(lufs_cutoff=cutoff),
+        )
+
+
+def test_lufs_cutoff_defaults_to_minus_40(tmp_path):
+    paths = _mixed_corpus(str(tmp_path), {"a": 4.0})
+    arrays = {paths[0]: np.array([-41.0, -39.0, -41.0, -39.0], dtype=np.float32)}
+
+    def build(**kwargs):
+        return create_windowed_audio_dataset(
+            filepaths=paths, lufs_per_file=arrays, lufs_window_sec=1.0, **kwargs
+        )
+
+    assert len(build()) == len(build(lufs_cutoff=-40.0))
+    assert 0 < len(build()) < len(build(lufs_cutoff=-50.0)) == 4

@@ -48,6 +48,7 @@ from .core import (
 )
 
 _LUFS_MANIFEST = "manifest.json"
+_DEFAULT_LUFS_CUTOFF = -40.0
 
 # Keys ``load_window_lufs`` reads without a fallback. Missing any of them is a
 # corrupt (truncated, hand-edited) cache manifest, and checking them up front
@@ -77,7 +78,8 @@ class WindowConfig:
         jitter: Randomize each draw's offset within its slot's stride.
         lufs_cache: Optional path to a cache from
             :func:`build_window_lufs_cache` for build-time saliency filtering.
-        lufs_cutoff: Minimum per-window LUFS to keep a slot (when filtering).
+        lufs_cutoff: Minimum per-window LUFS to keep a slot, -40 if None.
+            Requires ``lufs_cache``.
         lufs_window_sec: Analysis window of the loudness cache. Leave it None to
             use the window stored in ``lufs_cache``; a different value raises.
     """
@@ -87,7 +89,7 @@ class WindowConfig:
     alpha: float = 1.0
     jitter: bool = True
     lufs_cache: Optional[str] = None
-    lufs_cutoff: float = -40.0
+    lufs_cutoff: Optional[float] = None
     lufs_window_sec: Optional[float] = None
 
 
@@ -594,7 +596,7 @@ def create_windowed_audio_dataset(
     lufs_cache: str | Path | None = None,
     lufs_per_file: Optional[Mapping[str, np.ndarray]] = None,
     lufs_window_sec: float | None = None,
-    lufs_cutoff: float = -40.0,
+    lufs_cutoff: float | None = None,
     shuffle: bool = True,
     num_epochs: int | None = 1,
     shuffle_seed: int = 0,
@@ -648,7 +650,9 @@ def create_windowed_audio_dataset(
             It describes arrays that were already measured, so it cannot change
             the window of a ``lufs_cache``. A value that differs from the
             cache's window raises unless ``lufs_per_file`` replaces its arrays.
-        lufs_cutoff: Minimum per-window LUFS to keep a slot.
+        lufs_cutoff: Minimum per-window LUFS to keep a slot, -40 if None.
+            Raises if set without ``lufs_cache`` or ``lufs_per_file``, because
+            there is no loudness to compare it with.
         shuffle: Whether to globally shuffle slots (required for batch diversity).
         num_epochs: How many passes over the slot index the dataset yields.
             ``None`` repeats forever (training); an integer ``n >= 1`` yields
@@ -768,6 +772,13 @@ def create_windowed_audio_dataset(
         if durations is None:
             durations = cache.durations
 
+    if lufs_per_file is None and lufs_cutoff is not None:
+        raise ValueError(
+            f"lufs_cutoff={lufs_cutoff} has no loudness data to filter on. Pass "
+            f"a lufs_cache from build_window_lufs_cache (or lufs_per_file), or "
+            f"omit lufs_cutoff to keep every slot."
+        )
+
     if lufs_per_file is not None:
         if lufs_window_sec is None:
             raise ValueError(
@@ -792,7 +803,7 @@ def create_windowed_audio_dataset(
         # Unused when lufs_per_file is None; a placeholder keeps arithmetic valid.
         # Validated positive above whenever filtering is actually active.
         lufs_window_sec=1.0 if lufs_window_sec is None else lufs_window_sec,
-        lufs_cutoff=lufs_cutoff,
+        lufs_cutoff=_DEFAULT_LUFS_CUTOFF if lufs_cutoff is None else lufs_cutoff,
     )
 
     # Source over slot ids; lookups go through the parallel arrays above.

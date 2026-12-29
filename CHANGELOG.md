@@ -8,6 +8,10 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 
 ### Changed
 
+- `create_windowed_audio_dataset()` and `WindowConfig` raise `ValueError` when
+  `lufs_cutoff` is set without loudness data, instead of ignoring it. The
+  default is now `None`, which still filters at -40 LUFS when a `lufs_cache` or
+  `lufs_per_file` is given.
 - `AudioWriter.write()` raises `ValueError` when `extras` holds a nested dict,
   before writing any audio. It previously left the dict out of the manifest
   without a warning. Flatten the dict or use `TreeWriter`.
