@@ -1804,3 +1804,23 @@ def test_loudness_rejects_integer_waveforms(xp, lufs):
         audio.normalize_lufs(-18.0)
     with pytest.raises(ValueError, match="floating-point waveform.*got int16"):
         audio.replace_lufs()
+
+
+@pytest.mark.parametrize("mini_batched", [False, True])
+def test_provenance_decoding_does_not_iterate_jax_arrays(monkeypatch, mini_batched):
+    """Decoding fetched one character at a time, taking seconds per batch."""
+    paths = [f"/data/é_{i}.wav" for i in range(4)]
+    audio = jax.device_put(
+        AudioTree.create(np.zeros((4, 1, 8)), 8000, filepath=paths, source="music")
+    )
+    if mini_batched:
+        audio = audio.reshape_mini_batches(2)
+    assert isinstance(audio._metadata["filepath"], jax.Array)
+
+    def fail(self):
+        raise AssertionError("iterated a jax.Array")
+
+    monkeypatch.setattr(type(audio._metadata["filepath"]), "__iter__", fail)
+    expected = [paths[:2], paths[2:]] if mini_batched else paths
+    assert audio.filepath == expected
+    assert audio.source == ([["music"] * 2] * 2 if mini_batched else ["music"] * 4)

@@ -1246,6 +1246,9 @@ class AudioTree:
                 f"{tuple(encoded.shape)}. Encode it with "
                 f"AudioTree.create({key}=...) rather than by hand."
             )
+        # Copy to the host once. Iterating a jax.Array instead would transfer
+        # every character separately.
+        encoded = np.asarray(encoded)
         if encoded.ndim == 2:
             return [cls._decode_string(row) for row in encoded]
         return [cls._decode_strings(sub, key) for sub in encoded]

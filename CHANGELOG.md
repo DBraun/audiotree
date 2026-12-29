@@ -20,6 +20,8 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 
 ### Fixed
 
+- Read `AudioTree.filepath` and `AudioTree.source` on JAX trees with one device
+  transfer instead of one per character.
 - Stop `AudioDataSource` from restoring `lufs`, `lufs_windows`, `codes`, and
   `latents` from a `write_audio=False` manifest when `sample_rate`, `mono`, or
   `duration` changes the audio, as documented and as already done for manifests
