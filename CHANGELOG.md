@@ -8,6 +8,11 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 
 ### Changed
 
+- `AudioTree.create()` raises `ValueError` when a label, feature, or `extras`
+  entry does not have one row per batch item. The mismatch previously surfaced
+  later, or assigned values to the wrong items.
+- `AudioWriter.write()` raises `ValueError` for a tree without a waveform,
+  instead of `AttributeError`, and suggests `TreeWriter`.
 - `create_windowed_audio_dataset()` and `WindowConfig` raise `ValueError` when
   `lufs_cutoff` is set without loudness data, instead of ignoring it. The
   default is now `None`, which still filters at -40 LUFS when a `lufs_cache` or

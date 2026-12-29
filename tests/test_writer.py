@@ -1993,10 +1993,9 @@ def test_write_rejects_array_shape_drift_before_audio(tmp_path, field):
 
 def test_rejected_batch_does_not_pin_array_shapes(tmp_path):
     writer = AudioWriter(tmp_path)
-    bad = AudioTree.create(
-        np.zeros((2, 1, 16), np.float32),
-        8000,
-        extras={"a": np.zeros((2, 2)), "z": np.zeros((1, 2))},
+    # replace() skips the length check in create(), so the writer must catch it.
+    bad = AudioTree.create(np.zeros((2, 1, 16), np.float32), 8000).replace(
+        extras={"a": np.zeros((2, 2)), "z": np.zeros((1, 2))}
     )
     with pytest.raises(ValueError, match="too few"):
         writer.write(bad)
@@ -2209,3 +2208,11 @@ def test_timestamp_is_minted_once_per_write_call(tmp_path):
     assert len(set(timestamps[:3])) == 1  # first batch shares its timestamp
     assert len(set(timestamps[3:])) == 1  # so does the second
     assert timestamps[0] != timestamps[3]  # distinct write() calls differ
+
+
+@pytest.mark.parametrize("write_audio", [True, False])
+def test_token_only_tree_is_rejected_with_a_clear_error(tmp_path, write_audio):
+    tokens = AudioTree.create(None, 16000, codes=np.zeros((2, 4, 5), dtype=np.int32))
+    with AudioWriter(tmp_path, write_audio=write_audio) as writer:
+        with pytest.raises(ValueError, match="needs a waveform.*TreeWriter"):
+            writer.write(tokens)

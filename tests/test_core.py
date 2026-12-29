@@ -1858,3 +1858,39 @@ def test_unclipped_writes_do_not_warn(tmp_path, value, dtype, name, subtype):
             subtype=subtype or ("PCM_16" if name.endswith("wav") else None),
         ) as writer:
             writer.write(audio)
+
+
+@pytest.mark.parametrize("xp", [np, jnp])
+@pytest.mark.parametrize(
+    "field, shape",
+    [
+        ("lufs", (3,)),
+        ("lufs_windows", (3, 5)),
+        ("pitch", (3,)),
+        ("velocity", (3,)),
+        ("note_duration", (3,)),
+        ("codes", (3, 4, 5)),
+        ("latents", (3, 4, 5)),
+    ],
+)
+def test_create_rejects_fields_that_do_not_cover_the_batch(xp, field, shape):
+    waveform = xp.zeros((2, 1, 8))
+    with pytest.raises(ValueError, match=f"3 rows in {field} for a batch of 2"):
+        AudioTree.create(waveform, 8000, **{field: xp.zeros(shape)})
+    AudioTree.create(waveform, 8000, **{field: xp.zeros((2, *shape[1:]))})
+
+
+@pytest.mark.parametrize(
+    "extras, name",
+    [
+        ({"a": np.zeros(3)}, r"extras\['a'\]"),
+        ({"a": {"b": np.zeros((3, 2))}}, r"extras\['a'\]\['b'\]"),
+        ({"a": ["x", "y", "z"]}, r"extras\['a'\]"),
+    ],
+)
+def test_create_rejects_extras_that_do_not_cover_the_batch(extras, name):
+    with pytest.raises(ValueError, match=f"3 rows in {name} for a batch of 2"):
+        AudioTree.create(np.zeros((2, 1, 8)), 8000, extras=extras)
+    # A token-only tree takes its batch size from the tokens.
+    with pytest.raises(ValueError, match=f"3 rows in {name} for a batch of 2"):
+        AudioTree.create(None, 8000, codes=np.zeros((2, 4, 5)), extras=extras)

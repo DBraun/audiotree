@@ -375,6 +375,31 @@ def _check_extras_leaves(extras: dict, path: str = "extras") -> None:
         )
 
 
+def _check_batch_length(name: str, value, batch_size: int) -> None:
+    """Reject a per-item leaf that does not have one row per batch item.
+
+    Recurses into nested ``extras`` dicts. Scalars have no batch axis to check.
+    """
+    if value is None:
+        return
+    if isinstance(value, dict):
+        for key, child in value.items():
+            _check_batch_length(f"{name}[{key!r}]", child, batch_size)
+        return
+    if _is_string_leaf(value):
+        length = len(_as_string_list(value))
+    else:
+        shape = np.shape(value)
+        if not shape:
+            return
+        length = shape[0]
+    if length != batch_size:
+        raise ValueError(
+            f"AudioTree.create got {length} rows in {name} for a batch of "
+            f"{batch_size}. The leading axis must hold one row per batch item."
+        )
+
+
 def _index_batch_axis(x, key):
     """Index a leaf along the batch axis, matching :meth:`AudioTree.__getitem__`.
 
@@ -765,6 +790,10 @@ class AudioTree:
         Returns:
             AudioTree: A new ``AudioTree`` whose waveform is ``(Batch, Channels, Samples)``.
 
+        Raises:
+            ValueError: If a label, feature, or ``extras`` leaf has a leading axis
+                that does not match the batch size.
+
         Example:
             >>> audio = AudioTree.create(jnp.zeros((44100,)), 44100)  # 1 s mono
             >>> audio.waveform.shape
@@ -802,6 +831,18 @@ class AudioTree:
         # ``tree[2].filepath`` and any filtered sub-batch keep their provenance
         # instead of only item 0 carrying it.
         batch_size = _leading_axis_size(waveform, codes, latents)
+        if batch_size is not None:
+            for name, value in (
+                ("lufs", lufs),
+                ("lufs_windows", lufs_windows),
+                ("pitch", pitch),
+                ("velocity", velocity),
+                ("note_duration", note_duration),
+                ("codes", codes),
+                ("latents", latents),
+                ("extras", extras),
+            ):
+                _check_batch_length(name, value, batch_size)
 
         def _encode_provenance(field, value):
             encoded = cls._encode_filepaths(value)

@@ -326,8 +326,15 @@ class AudioWriter:
 
         Raises:
             ValueError: If AudioTree fields don't match previously written
-                trees, or ``extras`` holds a nested dict
+                trees, ``extras`` holds a nested dict, or the tree has no
+                waveform
         """
+        if tree.waveform is None:
+            raise ValueError(
+                "AudioWriter.write needs a waveform, but this tree has none (a "
+                "token-only tree holds codes/latents). Store it with TreeWriter, "
+                "or decode it first."
+            )
         # One row per batch item only makes sense at rank 3. A mini-batched tree
         # has two leading axes, and every axis below shifts by one: a 6-item
         # (3, 2, 1, 800) tree wrote *three* rows claiming channels=2, samples=1.
