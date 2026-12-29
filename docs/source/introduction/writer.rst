@@ -434,7 +434,12 @@ survive exactly, and it stays compact even for datasets with thousands of files.
 By default ``AudioWriter`` refuses to write into a directory that already holds a
 manifest, so a finished dataset is never silently overwritten (and two writers
 aimed at one directory are caught). The examples below reuse ``"output"`` and so
-pass ``exist_ok=True`` to opt in.
+pass ``exist_ok=True`` to overwrite it.
+
+``exist_ok=True`` does not append. Numbering restarts at 0, and the new manifest
+lists only the new items. Audio files left over from a longer previous run stay on
+disk but are no longer listed. To add to a dataset, write the new items to a
+separate directory.
 
 .. testcode::
 
@@ -500,9 +505,10 @@ The manifest will contain:
   ``.filepath`` / ``.source`` / ``.offset`` properties
 - **Custom tags**: Any additional metadata passed via the ``tags`` parameter,
   stored as ``tags_*`` columns
-- **Extras arrays**: every non-nested ``extras`` entry, as an ``extras_*``
-  column — this namespace is purely user payload; the library plants no
-  columns of its own there
+- **Extras arrays**: every ``extras`` entry, as an ``extras_*`` column — this
+  namespace is purely user payload; the library plants no columns of its own
+  there. A nested dict has no column form, so ``write()`` raises ``ValueError``
+  before writing any audio. Flatten it, or use ``TreeWriter``.
 
 A column that some rows lack is stored with a presence mask, so a missing value is
 genuinely *absent* on read-back rather than standing in as a sentinel like ``-1``,

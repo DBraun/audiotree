@@ -1340,6 +1340,62 @@ def test_audio_writer_refuses_to_clobber_an_existing_dataset():
         AudioWriter(tmpdir, exist_ok=True)  # opt in
 
 
+def test_exist_ok_overwrites_instead_of_appending(tmp_path):
+    """The new manifest lists only the new items, numbered from 0."""
+
+    def batch(value, size):
+        waveform = np.full((size, 1, 800), value, dtype=np.float32)
+        return AudioTree.create(waveform, 16000)
+
+    with AudioWriter(tmp_path) as writer:
+        writer.write(batch(0.25, 3))
+    with AudioWriter(tmp_path, exist_ok=True) as writer:
+        writer.write(batch(0.5, 2))
+
+    source = AudioDataSource(tmp_path)
+    assert [entry["filename"] for entry in source.get_all_entries()] == [
+        "audio_0000.wav",
+        "audio_0001.wav",
+    ]
+    assert all(np.all(source[i].waveform == 0.5) for i in range(len(source)))
+    # The third file of the longer first run is left alone, but not listed.
+    assert (tmp_path / "audio_0002.wav").exists()
+
+
+@pytest.mark.parametrize("write_audio", [True, False])
+@pytest.mark.parametrize("key", ["duration", "manifest_index", "tags"])
+def test_extras_names_used_elsewhere_are_stored(tmp_path, key, write_audio):
+    """These keys were left out of the manifest without a warning."""
+    values = np.array([3, 5], dtype=np.int32)
+    audio = AudioTree.create(
+        np.zeros((2, 1, 800), dtype=np.float32), 16000, extras={key: values}
+    )
+    with AudioWriter(tmp_path, write_audio=write_audio) as writer:
+        writer.write(audio, tags={"split": "train"})
+
+    source = AudioDataSource(tmp_path)
+    np.testing.assert_array_equal(
+        np.concatenate([source[i].extras[key] for i in range(2)]), values
+    )
+    assert source.get_entry(0)["tags"] == {"split": "train"}
+    loaded = AudioTree.from_manifest(tmp_path / "manifest.npz")
+    np.testing.assert_array_equal(loaded.extras[key], values)
+
+
+@pytest.mark.parametrize("key", ["info", "tags"])
+@pytest.mark.parametrize("write_audio", [True, False])
+def test_nested_extras_raise_before_writing(tmp_path, key, write_audio):
+    """A nested dict was dropped silently; now the batch is refused whole."""
+    audio = AudioTree.create(np.zeros((2, 1, 800), dtype=np.float32), 16000)
+    nested = audio.replace(extras={key: {"score": np.arange(2)}})
+    with AudioWriter(tmp_path, write_audio=write_audio) as writer:
+        with pytest.raises(ValueError, match=f"{key!r} holds a nested dict"):
+            writer.write(nested)
+        assert list(tmp_path.iterdir()) == []
+        writer.write(audio)  # The rejected batch leaves the writer usable.
+    assert len(AudioDataSource(tmp_path)) == 2
+
+
 def test_jax_label_columns_are_written_per_item():
     """A ``jax.Array`` label must be split per item, not repeated whole.
 

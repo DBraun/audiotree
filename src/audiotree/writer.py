@@ -13,13 +13,6 @@ from . import _manifest
 from ._fs import refuse_to_clobber
 from .core import LABEL_FIELDS, AudioTree, _require_single_batch
 
-# Manifest columns hold one value per written item. Provenance lives in the
-# AudioTree ``metadata`` container (its own ``filepath``/``source`` columns),
-# so ``extras_*`` columns are purely user payload -- except for these
-# bookkeeping keys, which describe the *read* that produced the item rather
-# than the item itself, and are not written as columns.
-_SKIPPED_EXTRAS_KEYS = frozenset({"duration", "manifest_index", "tags"})
-
 # The provenance strings ``AudioTree.metadata`` carries, each written to a
 # dedicated top-level manifest column of the same name.
 _PROVENANCE_COLUMNS = ("filepath", "source")
@@ -154,7 +147,11 @@ class AudioWriter:
         exist_ok: Whether to write into a directory that already holds a manifest.
             Defaults to ``False``, which raises ``FileExistsError`` rather than
             overwriting an existing dataset (and catches two writers aimed at one
-            directory). Pass ``True`` to deliberately overwrite or append.
+            directory). Pass ``True`` to overwrite. This does not append:
+            numbering restarts at 0, and the new manifest replaces the old one
+            and lists only this writer's items. Audio files left over from a
+            longer previous run stay on disk but are no longer listed. To add
+            to a dataset, write the new items to a separate directory.
         manifest_every: Rewrite ``manifest.npz`` once this many entries have
             accumulated since the last write, so a run killed after 100k files
             leaves a manifest describing (nearly) all of them instead of none.
@@ -291,25 +288,30 @@ class AudioWriter:
         return present
 
     def _get_extras_column_keys(self, tree: AudioTree) -> set:
-        """The extras keys that become ``extras_*`` manifest columns.
-
-        Mirrors the column-selection logic in :meth:`_create_manifest_entry`:
-        internal keys are skipped, and nested dicts have no column representation.
+        """The extras keys, each of which becomes an ``extras_*`` manifest column.
 
         Args:
             tree: AudioTree to inspect
 
         Returns:
             Set of extras keys that will be written as columns
+
+        Raises:
+            ValueError: If a key is not a string, or its value is a nested dict,
+                which has no column representation.
         """
         keys = set()
         for key, value in tree.extras.items():
-            if key in _SKIPPED_EXTRAS_KEYS:
-                continue
-            if isinstance(value, dict):
-                continue
             if not isinstance(key, str):
                 raise ValueError(f"AudioTree extras key {key!r} must be a string.")
+            if isinstance(value, dict):
+                raise ValueError(
+                    f"AudioTree extras key {key!r} holds a nested dict, which an "
+                    f"AudioWriter manifest cannot store. Flatten it into "
+                    f"top-level extras, drop it before writing, or use "
+                    f"TreeWriter, which stores nested structures. This batch "
+                    f"was not written."
+                )
             keys.add(key)
         return keys
 
@@ -327,7 +329,8 @@ class AudioWriter:
             List of Path objects for all written files
 
         Raises:
-            ValueError: If AudioTree fields don't match previously written trees
+            ValueError: If AudioTree fields don't match previously written
+                trees, or ``extras`` holds a nested dict
         """
         # One row per batch item only makes sense at rank 3. A mini-batched tree
         # has two leading axes, and every axis below shifts by one: a 6-item
@@ -655,18 +658,10 @@ class AudioWriter:
         if tags:
             entry["tags"] = tags
 
-        # Add extras arrays if present
-        if tree.extras:
-            for key, value in tree.extras.items():
-                # Skip internal keys, and `tags`, which is handled above.
-                if key in _SKIPPED_EXTRAS_KEYS:
-                    continue
-                # A nested dict has no NPZ column representation; write nested
-                # pytrees with TreeWriter instead.
-                if isinstance(value, dict):
-                    continue
-                column = f"extras_{key}"
-                entry[column] = _column_value(column, value, batch_index)
+        # Extras, already checked by _get_extras_column_keys.
+        for key, value in tree.extras.items():
+            column = f"extras_{key}"
+            entry[column] = _column_value(column, value, batch_index)
 
         return entry
 

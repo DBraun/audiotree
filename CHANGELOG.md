@@ -6,8 +6,19 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 
 ## [Unreleased]
 
+### Changed
+
+- `AudioWriter.write()` raises `ValueError` when `extras` holds a nested dict,
+  before writing any audio. It previously left the dict out of the manifest
+  without a warning. Flatten the dict or use `TreeWriter`.
+
 ### Fixed
 
+- Store `AudioTree.extras` entries named `duration`, `manifest_index`, and
+  `tags` in `AudioWriter` manifests. They were left out without a warning.
+- Correct the `AudioWriter(exist_ok=True)` documentation, which said it could
+  append. It overwrites: numbering restarts at 0 and the new manifest replaces
+  the old one.
 - Use `ExcerptConfig.search` when `strategy="random"` in `create_audio_dataset`
   and `create_balanced_audio_dataset`. The loaders ignored it and always drew
   uniform offsets.
