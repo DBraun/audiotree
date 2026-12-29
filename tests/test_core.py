@@ -1791,3 +1791,16 @@ class TestBackendAndDevice:
         assert (
             AudioTree(waveform=None, sample_rate=16000, codes=codes).backend == "numpy"
         )
+
+
+@pytest.mark.parametrize("xp", [np, jnp])
+@pytest.mark.parametrize("lufs", [None, np.array([-20.0], dtype=np.float32)])
+def test_loudness_rejects_integer_waveforms(xp, lufs):
+    """normalize_lufs cast its gain to int16 and returned silence."""
+    waveform = xp.full((1, 1, 8000), 1024, dtype=xp.int16)
+    audio = AudioTree.create(waveform, 8000, lufs=lufs)
+
+    with pytest.raises(ValueError, match="floating-point waveform.*got int16"):
+        audio.normalize_lufs(-18.0)
+    with pytest.raises(ValueError, match="floating-point waveform.*got int16"):
+        audio.replace_lufs()

@@ -990,6 +990,10 @@ class AudioTree:
             - 5.0/5.1 Surround (5 channels): [Left, Right, Center, Left Surround, Right Surround]
 
             Will raise ValueError if audio has more than 5 channels.
+
+            **Integer Waveforms**: Raises ValueError for an integer waveform,
+            because LUFS is defined relative to a full scale of 1.0. Convert
+            it to floating point first.
         """
         if self.waveform is None:
             raise ValueError(
@@ -1109,6 +1113,9 @@ class AudioTree:
         would produce an all-``NaN`` waveform. Their ``lufs`` stays ``-inf``, so a
         silent item is still identifiable afterwards.
 
+        An integer waveform raises ``ValueError``. Convert it to floating point
+        with full scale at 1.0 first.
+
         Args:
             target_lufs: Target loudness in LUFS (e.g., -18.0 for broadcast standard).
             max_gain_db: Optional ceiling on the applied gain, so a very quiet (but
@@ -1141,6 +1148,8 @@ class AudioTree:
                 "tree has none (a token-only tree holds codes/latents; decode "
                 "them first)."
             )
+        # Checked before scaling, because supplied ``lufs`` skips the measurement.
+        _require_lufs_dtype(self.waveform)
         # Ensure loudness is computed
         if self.lufs is None:
             tree = self.replace_lufs(device=device, engine=engine)
@@ -2634,7 +2643,18 @@ def _batch_audiotrees(audio_trees: Sequence[AudioTree]) -> AudioTree:
     )
 
 
+def _require_lufs_dtype(waveform) -> None:
+    """Reject waveforms that have no defined full scale for a LUFS measurement."""
+    if not jnp.issubdtype(waveform.dtype, jnp.floating):
+        raise ValueError(
+            f"Loudness needs a floating-point waveform with full scale at 1.0, "
+            f"got {waveform.dtype}. Convert it first. For int16 samples, use "
+            f"waveform.astype(np.float32) / 32768."
+        )
+
+
 def _lufs_input(waveform, device, engine):
+    _require_lufs_dtype(waveform)
     if waveform.shape[-2] > 5:
         raise ValueError(
             "Audio must have five channels or less (the BS.1770 mono/stereo/5.x "

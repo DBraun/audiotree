@@ -11,9 +11,19 @@ follows [Effort-based Versioning](https://jacobtomlinson.dev/effver/).
 - `AudioWriter.write()` raises `ValueError` when `extras` holds a nested dict,
   before writing any audio. It previously left the dict out of the manifest
   without a warning. Flatten the dict or use `TreeWriter`.
+- `AudioTree.replace_lufs()` and `normalize_lufs()` raise `ValueError` for
+  integer waveforms. They measured int16 samples as if full scale were 1.0, and
+  `normalize_lufs()` could return silence. Convert to floating point first.
+- `create_windowed_audio_dataset()` and `WindowConfig` raise `ValueError` when
+  `lufs_window_sec` differs from the window of the `lufs_cache` in use. The
+  mismatch made the loudness filter keep and drop the wrong slots.
 
 ### Fixed
 
+- Stop `AudioDataSource` from restoring `lufs`, `lufs_windows`, `codes`, and
+  `latents` from a `write_audio=False` manifest when `sample_rate`, `mono`, or
+  `duration` changes the audio, as documented and as already done for manifests
+  with audio files.
 - Store `AudioTree.extras` entries named `duration`, `manifest_index`, and
   `tags` in `AudioWriter` manifests. They were left out without a warning.
 - Correct the `AudioWriter(exist_ok=True)` documentation, which said it could

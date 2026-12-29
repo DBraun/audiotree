@@ -989,3 +989,36 @@ def test_token_only_manifest_honors_mono_and_resampling(tmp_path):
     # Duration composes on top of mono + resampling.
     dur_source = AudioDataSource(tmp_path, sample_rate=16000, mono=True, duration=0.5)
     assert dur_source[0].waveform.shape == (1, 1, 8000)
+
+
+@pytest.mark.parametrize("write_audio", [True, False])
+@pytest.mark.parametrize(
+    "options, alters_audio",
+    [
+        ({}, False),
+        ({"sample_rate": 16000, "duration": 1.0}, False),
+        ({"sample_rate": 8000}, True),
+        ({"mono": True}, True),
+        ({"duration": 0.5}, True),
+    ],
+)
+def test_derived_fields_follow_the_loaded_audio(
+    tmp_path, options, alters_audio, write_audio
+):
+    """Manifest-only sources restored these fields even for altered audio."""
+    audio = AudioTree.create(
+        np.full((2, 2, 16000), 0.1, dtype=np.float32),
+        16000,
+        lufs=np.array([-20.0, -15.0], dtype=np.float32),
+        lufs_windows=np.zeros((2, 2), dtype=np.float32),
+        codes=np.ones((2, 4, 5), dtype=np.int32),
+        latents=np.ones((2, 3, 5), dtype=np.float32),
+        pitch=np.array([60.0, 62.0], dtype=np.float32),
+    )
+    with AudioWriter(tmp_path, write_audio=write_audio) as writer:
+        writer.write(audio)
+
+    item = AudioDataSource(tmp_path, **options)[1]
+    for field in ("lufs", "lufs_windows", "codes", "latents"):
+        assert (getattr(item, field) is None) == alters_audio, field
+    np.testing.assert_array_equal(item.pitch, [62.0])

@@ -661,3 +661,37 @@ def test_window_and_saliency_params_mutually_exclusive():
                 window=WindowConfig(),
                 excerpt=ExcerptConfig(strategy="start"),
             )
+
+
+@requires_bagz
+def test_lufs_cache_window_mismatch_raises(tmp_path):
+    """A different window indexed the cached arrays at the wrong times."""
+    path = tmp_path / "half_silent.wav"
+    noise = np.random.default_rng(0).normal(0, 0.1, 10 * 8000)
+    sf.write(path, np.concatenate([noise, np.zeros(10 * 8000)]), 8000)
+    cache_dir = build_window_lufs_cache(
+        [str(path)],
+        lufs_window_sec=1.0,
+        out_dir=tmp_path / "cache",
+        sample_rate=8000,
+        mono=True,
+    )
+
+    def build(**kwargs):
+        return create_windowed_audio_dataset(
+            filepaths=[str(path)],
+            sample_rate=8000,
+            lufs_cache=cache_dir,
+            jitter=False,
+            **kwargs,
+        )
+
+    for window in (0.5, 2.0):
+        with pytest.raises(ValueError, match="measured with lufs_window_sec=1.0"):
+            build(lufs_window_sec=window)
+
+    # The cache's own window is fine, and only the audible half survives.
+    assert len(build()) == len(build(lufs_window_sec=1.0)) == 10
+    # Explicit arrays replace the cached ones, along with their window.
+    arrays = precompute_window_lufs([str(path)], 2.0, sample_rate=8000)
+    assert len(build(lufs_per_file=arrays, lufs_window_sec=2.0)) == 10

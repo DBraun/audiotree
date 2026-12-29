@@ -166,6 +166,8 @@ so no loudness search happens during training:
 The cache also stores durations (so it doubles as the duration cache) and the
 ``sample_rate``/``mono`` it was measured with; the dataset raises if those don't
 match what it loads, since the cutoff would otherwise apply to a different signal.
+It also raises if you pass a ``lufs_window_sec`` that differs from the cache's; omit
+it to use the stored window.
 Well-curated data needs none of this -- omit ``lufs_cache`` and no filtering
 is done.
 

@@ -78,8 +78,8 @@ class WindowConfig:
         lufs_cache: Optional path to a cache from
             :func:`build_window_lufs_cache` for build-time saliency filtering.
         lufs_cutoff: Minimum per-window LUFS to keep a slot (when filtering).
-        lufs_window_sec: Analysis window of the loudness cache; taken from the
-            cache when ``lufs_cache`` is given.
+        lufs_window_sec: Analysis window of the loudness cache. Leave it None to
+            use the window stored in ``lufs_cache``; a different value raises.
     """
 
     duration: float = 1.0
@@ -637,7 +637,7 @@ def create_windowed_audio_dataset(
             :func:`build_window_lufs_cache`. When given, its per-file LUFS
             arrays, analysis window, and durations are loaded and used for
             build-time saliency filtering (overridable by the explicit
-            ``lufs_per_file`` / ``lufs_window_sec`` / ``durations`` args).
+            ``lufs_per_file`` / ``durations`` args).
         lufs_per_file: Optional precomputed per-file windowed-LUFS arrays (see
             :func:`precompute_window_lufs`). If given, slots whose center is
             below ``lufs_cutoff`` are dropped at build time. If None and no
@@ -645,6 +645,9 @@ def create_windowed_audio_dataset(
             assume curated data.
         lufs_window_sec: Analysis window of ``lufs_per_file`` in seconds.
             Required when ``lufs_per_file`` is given without a ``lufs_cache``.
+            It describes arrays that were already measured, so it cannot change
+            the window of a ``lufs_cache``. A value that differs from the
+            cache's window raises unless ``lufs_per_file`` replaces its arrays.
         lufs_cutoff: Minimum per-window LUFS to keep a slot.
         shuffle: Whether to globally shuffle slots (required for batch diversity).
         num_epochs: How many passes over the slot index the dataset yields.
@@ -748,6 +751,18 @@ def create_windowed_audio_dataset(
                 )
         if lufs_per_file is None:
             lufs_per_file = cache.lufs
+            # The window converts a time to an index into the cached arrays, so
+            # a different value would read the loudness of the wrong audio.
+            if lufs_window_sec is not None and not math.isclose(
+                lufs_window_sec, cache.lufs_window_sec, rel_tol=1e-6
+            ):
+                raise ValueError(
+                    f"lufs_cache was measured with "
+                    f"lufs_window_sec={cache.lufs_window_sec} but "
+                    f"lufs_window_sec={lufs_window_sec} was requested. Omit "
+                    f"lufs_window_sec to use the cache's window, or rebuild the "
+                    f"cache with the one you want."
+                )
         if lufs_window_sec is None:
             lufs_window_sec = cache.lufs_window_sec
         if durations is None:

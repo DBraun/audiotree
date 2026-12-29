@@ -58,7 +58,9 @@ class AudioDataSource(grain.RandomAccessDataSource):
             (``lufs``, ``lufs_windows``, ``codes``, ``latents``) are *not*
             restored -- they describe the written audio, not the altered one.
             Annotation fields (``pitch``, ``velocity``, ``note_duration``) are
-            restored either way.
+            restored either way. The same applies to a manifest written with
+            ``write_audio=False``; leave these options unset to read its
+            derived fields.
         pad_mode: Padding mode if duration is specified ("constant" or "wrap")
         filter_fn: Optional function to filter manifest entries
         on_read_error: What to do when one entry's audio file is missing or
@@ -408,11 +410,15 @@ class AudioDataSource(grain.RandomAccessDataSource):
                 tree_kwargs["source"] = source_group
             tree_kwargs["offset"] = float(entry.get("offset", 0.0))
 
-            # Add AudioTree fields dynamically from manifest, each with an
-            # explicit leading batch axis (see the files_written branch above).
+            # Add AudioTree fields under the same rules as the files_written
+            # branch above.
+            alters_audio = self._load_alters_audio(entry)
             for field_name in LABEL_FIELDS:
-                if field_name in entry:
-                    tree_kwargs[field_name] = _with_batch_axis(entry[field_name])
+                if field_name not in entry:
+                    continue
+                if alters_audio and field_name in DERIVED_FIELDS:
+                    continue
+                tree_kwargs[field_name] = _with_batch_axis(entry[field_name])
 
             # Create AudioTree with zero audio data
             audio_tree = AudioTree.create(waveform, **tree_kwargs)
